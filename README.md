@@ -1,4 +1,4 @@
-# سايبها
+# لقطة
 
 حاجات سايبها الناس قدام بيوتها. صور ومكان، واللي يوصل الأول ياخدها.
 
@@ -6,7 +6,7 @@
 
 ## الرابط
 
-https://mahmoudelfekay.github.io/saibha/
+https://mahmoudelfekay.github.io/laqta/
 
 ## التشغيل محلياً
 

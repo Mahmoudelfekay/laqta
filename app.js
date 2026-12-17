@@ -1,11 +1,11 @@
-/* سايبها — نسخة الويب الثابتة. مفيش تسجيل ولا أسماء ولا حجز: صورة ومكان، واللي يوصل الأول ياخدها. */
+/* لقطة — نسخة الويب الثابتة. مفيش تسجيل ولا أسماء ولا حجز: صورة ومكان، واللي يوصل الأول ياخدها. */
 (function () {
     'use strict';
 
     var CFG = window.HATHA_CONFIG || {};
     var REMOTE = !!(CFG.url && CFG.anonKey);
     var API = String(CFG.url || '').replace(/\/+$/, '');
-    var STORE_KEY = 'saibha.v1';
+    var STORE_KEY = 'laqta.v1';
 
     var NEIGHBORHOODS = ['العليا', 'حطين', 'الملقا', 'النرجس', 'الياسمين', 'الشفا'];
 
