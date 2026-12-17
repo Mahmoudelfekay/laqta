@@ -201,6 +201,12 @@
         return status === 'given' ? 'اتمنحت' : 'متاحة';
     }
 
+    function metaText(item) {
+        if (item.mine) return 'إعلانك إنت · ' + item.age;
+        if (item.distanceKm === null || item.distanceKm === undefined) return item.age;
+        return item.distanceKm + ' كم · ' + item.age;
+    }
+
     function distanceText(item) {
         if (item.mine) return 'إعلانك إنت';
         if (item.distanceKm === null || item.distanceKm === undefined) return 'المسافة مش معروفة';
@@ -260,7 +266,7 @@
             '</div>' +
             '<div class="card-body">' +
             '<div class="card-place">' + item.neighborhood + '</div>' +
-            '<div class="card-meta">' + distanceText(item) + ' · ' + item.age + '</div>' +
+            '<div class="card-meta">' + metaText(item) + '</div>' +
             '</div></a>';
     }
 
@@ -329,7 +335,7 @@
         var facts = '<dl class="facts">' +
             '<div class="fact-row"><dt>الحالة</dt><dd>' + statusLabel(item.status) + '</dd></div>' +
             '<div class="fact-row"><dt>الحي</dt><dd>' + item.neighborhood + '</dd></div>' +
-            (item.mine ? '' : '<div class="fact-row"><dt>المسافة</dt><dd>' + distanceText(item) + '</dd></div>') +
+            ((item.mine || item.distanceKm === null || item.distanceKm === undefined) ? '' : '<div class="fact-row"><dt>المسافة</dt><dd>' + distanceText(item) + '</dd></div>') +
             '<div class="fact-row"><dt>نزلت</dt><dd>' + item.age + '</dd></div>' +
             '<div class="fact-row"><dt>دقة المكان</dt><dd>' + (item.exact ? 'المكان بالظبط' : 'الحي بس') + '</dd></div>' +
             '</dl>';
@@ -352,7 +358,7 @@
                 '<p class="caption">الرابط بيفتح جوجل مابس على ' + (item.exact ? 'مكان الحاجة' : 'حي ' + item.neighborhood) + '.</p>');
         }
 
-        return header('حاجة في ' + item.neighborhood, distanceText(item) + ' · ' + item.age,
+        return header('حاجة في ' + item.neighborhood, metaText(item),
                 item.mine ? 'ده إعلانك إنت. لما حد ياخد الحاجة علّمها إنها اتمنحت.' : '') +
             (actionError ? '<p class="error" role="alert">' + actionError + '</p>' : '') +
             group(null, 'الصورة', photo) +
