@@ -1,29 +1,13 @@
-/* هاتها — نسخة الويب الثابتة. مفيش تسجيل ولا أسماء ولا حجز: صورة ومكان، واللي يوصل الأول ياخدها. */
+/* سايبها — نسخة الويب الثابتة. مفيش تسجيل ولا أسماء ولا حجز: صورة ومكان، واللي يوصل الأول ياخدها. */
 (function () {
     'use strict';
 
     var CFG = window.HATHA_CONFIG || {};
     var REMOTE = !!(CFG.url && CFG.anonKey);
     var API = String(CFG.url || '').replace(/\/+$/, '');
-    var STORE_KEY = 'hatha.v1';
+    var STORE_KEY = 'saibha.v1';
 
-    var NEIGHBORHOODS = [
-        { name: 'العليا', km: 0.8 },
-        { name: 'حطين', km: 1.6 },
-        { name: 'الملقا', km: 2.3 },
-        { name: 'النرجس', km: 4.1 },
-        { name: 'الياسمين', km: 6.2 },
-        { name: 'الشفا', km: 11.4 }
-    ];
-
-    var SEEDS = [
-        { id: 'demo-sofa', neighborhood: 'العليا', distanceKm: 0.8, age: 'قبل 3 ساعات', status: 'available', photo: 'photos/sofa.jpg' },
-        { id: 'demo-fridge', neighborhood: 'الملقا', distanceKm: 2.3, age: 'قبل 5 ساعات', status: 'available', photo: 'photos/fridge.jpg' },
-        { id: 'demo-books', neighborhood: 'حطين', distanceKm: 1.6, age: 'امبارح', status: 'available', photo: 'photos/books.jpg' },
-        { id: 'demo-washer', neighborhood: 'النرجس', distanceKm: 4.1, age: 'امبارح', status: 'available', photo: 'photos/washer.jpg' },
-        { id: 'demo-desk', neighborhood: 'الياسمين', distanceKm: 6.2, age: 'قبل يومين', status: 'available', photo: 'photos/desk.jpg' },
-        { id: 'demo-bike', neighborhood: 'الشفا', distanceKm: 11.4, age: 'قبل يومين', status: 'available', photo: 'photos/bike.jpg' }
-    ];
+    var NEIGHBORHOODS = ['العليا', 'حطين', 'الملقا', 'النرجس', 'الياسمين', 'الشفا'];
 
     var app = document.getElementById('app');
     var draft = { photo: '', neighborhood: '', exact: false, lat: null, lng: null, note: '', error: '' };
@@ -37,6 +21,19 @@
     var actionError = '';
     var busy = false;
     var asked = {};
+
+    var ICONS = {
+        pin: '<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
+        camera: '<path d="M4 8.5h3l1.4-2h7.2L17 8.5h3v10H4z"/><circle cx="12" cy="13" r="3.2"/>',
+        check: '<path d="M20 7L9.5 17.5 4 12"/>',
+        trash: '<path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6.5 7l1 13h9l1-13"/>',
+        box: '<path d="M4 9l8-4 8 4v6l-8 4-8-4z"/><path d="M4 9l8 4 8-4"/><path d="M12 13v6"/>',
+        map: '<path d="M9 4L4 6v14l5-2 6 2 5-2V4l-5 2-6-2z"/><path d="M9 4v14M15 6v14"/>'
+    };
+
+    function icon(name, size) {
+        return '<svg viewBox="0 0 24 24" width="' + (size || 20) + '" height="' + (size || 20) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+    }
 
     function loadStore() {
         try {
@@ -141,8 +138,8 @@
             mineList = [];
             return Promise.resolve();
         }
-        var ids = store.mine.slice(-40).map(function (id) { return '"' + id + '"'; }).join(',');
-        return api('/rest/v1/items?select=' + ROW_FIELDS + '&id=in.(' + encodeURIComponent(ids) + ')&order=created_at.desc')
+        var ids = store.mine.slice(-40).join(',');
+        return api('/rest/v1/items?select=' + ROW_FIELDS + '&id=in.(' + ids + ')&order=created_at.desc')
             .then(function (rows) {
                 mineList = (rows || []).map(function (row) { return mapRow(row, true); });
                 loadError = '';
@@ -164,11 +161,11 @@
     /* ---------- البيانات ---------- */
 
     function localItems() {
-        return store.posts.concat(SEEDS).map(function (item) {
+        return store.posts.map(function (item) {
             return {
                 id: item.id,
                 neighborhood: item.neighborhood,
-                distanceKm: item.distanceKm,
+                distanceKm: null,
                 age: item.age,
                 status: store.taken[item.id] ? 'given' : (item.status || 'available'),
                 photo: item.photo,
@@ -182,10 +179,6 @@
 
     function allItems() {
         return REMOTE ? (feed || []) : localItems();
-    }
-
-    function items() {
-        return allItems();
     }
 
     function findItem(id) {
@@ -205,12 +198,6 @@
         if (item.mine) return 'إعلانك إنت · ' + item.age;
         if (item.distanceKm === null || item.distanceKm === undefined) return item.age;
         return item.distanceKm + ' كم · ' + item.age;
-    }
-
-    function distanceText(item) {
-        if (item.mine) return 'إعلانك إنت';
-        if (item.distanceKm === null || item.distanceKm === undefined) return 'المسافة مش معروفة';
-        return item.distanceKm + ' كم';
     }
 
     function photosLabel(count) {
@@ -251,15 +238,27 @@
             '</section>';
     }
 
-    function loadingView() {
-        return header('لحظة…', '', 'بنجيب الحاجات اللي حواليك.') +
-            (loadError ? '<p class="error" role="alert">' + loadError + '</p>' : '');
+    function skeleton() {
+        return header('القريب منك', '', 'بنجيب الحاجات اللي حواليك…') +
+            '<div class="feed" style="margin-top:18px">' +
+            '<div class="skeleton"><div class="sk-photo"></div><div class="sk-line"></div><div class="sk-line short"></div></div>' +
+            '<div class="skeleton"><div class="sk-photo"></div><div class="sk-line"></div><div class="sk-line short"></div></div>' +
+            '</div>';
+    }
+
+    function emptyState() {
+        return '<div class="empty">' +
+            '<div class="empty-icon">' + icon('box', 28) + '</div>' +
+            '<h2>مفيش حاجات لسه</h2>' +
+            '<p>أول حاجة تنشرها هتظهر هنا لكل اللي حواليك. صورة ومكان، وخلاص.</p>' +
+            '<a class="btn" data-variant="primary" href="#/post">' + icon('camera', 18) + 'انشر أول حاجة</a>' +
+            '</div>';
     }
 
     function card(item) {
         var photo = item.photo
             ? '<img src="' + item.photo + '" alt="حاجة سايبها حد في ' + item.neighborhood + '" loading="lazy">'
-            : '<span class="card-emoji" aria-hidden="true">📦</span>';
+            : '<div class="figure-empty">' + icon('box', 40) + '</div>';
         return '<a class="card" href="#/item/' + encodeURIComponent(item.id) + '">' +
             '<div class="card-photo">' + photo +
             '<span class="status is-' + item.status + '">' + statusLabel(item.status) + '</span>' +
@@ -271,39 +270,36 @@
     }
 
     function viewFeed() {
-        var real = allItems();
-        var all = real.length ? real : (REMOTE ? SEEDS : real);
+        var all = allItems();
         var open = all.filter(function (item) { return item.status === 'available'; }).length;
-        var empty = REMOTE && !real.length;
         return header(
             'القريب منك',
-            itemsLabel(open) + ' متاحة في الرياض',
+            open ? itemsLabel(open) + ' متاحة في الرياض' : 'لسه مفيش حاجات متاحة',
             'صور ومكان، وخلاص. مفيش أسماء ولا حسابات. شوف حاجة قريبة منك وروح خدها، اللي يوصل الأول ياخدها.'
         ) +
             (loadError ? '<p class="error" role="alert">' + loadError + '</p>' : '') +
-            group(photosLabel(all.length), 'الأقرب ليك',
-                '<div class="feed">' + all.map(card).join('') + '</div>') +
+            (all.length
+                ? group(photosLabel(all.length), 'الأقرب ليك', '<div class="feed">' + all.map(card).join('') + '</div>')
+                : '<section class="group">' + emptyState() + '</section>') +
             group('انشر إنت كمان', null,
                 '<p class="intro" style="margin-top:0">عندك حاجة مستغني عنها؟ صوّرها وهي واقفة في مكانها، وحدد الحي.</p>' +
-                '<div class="btn-row" style="margin-top:14px"><a class="btn" data-variant="secondary" href="#/post">انشر حاجة</a></div>') +
-            (empty
-                ? '<section class="group"><div class="note"><p class="note-title">مفيش حاجات حقيقية لسه</p>' +
-                  '<p>الصور اللي فوق أمثلة توضيحية. أول ما حد ينشر حاجة، بتظهر هنا للناس كلها.</p></div></section>'
-                : '');
+                '<div class="btn-row"><a class="btn btn-block" data-variant="secondary" href="#/post">' + icon('camera', 18) + 'انشر حاجة</a></div>');
     }
 
     function viewPost() {
         var chips = NEIGHBORHOODS.map(function (hood) {
-            return '<button type="button" class="chip" data-hood="' + hood.name + '" aria-pressed="' +
-                (draft.neighborhood === hood.name ? 'true' : 'false') + '">' + hood.name + '</button>';
+            return '<button type="button" class="chip" data-hood="' + hood + '" aria-pressed="' +
+                (draft.neighborhood === hood ? 'true' : 'false') + '">' + hood + '</button>';
         }).join('');
 
         var photoBox = '<input type="file" id="photo-input" accept="image/*" class="photo-input" aria-label="صورة الحاجة">' +
             (draft.photo
-                ? '<img src="' + draft.photo + '" alt="صورة الحاجة اللي هتنشرها"><span class="photo-hint">دوس تغيّر الصورة</span>'
-                : '<span class="photo-empty"><span class="photo-emoji" aria-hidden="true">📷</span>' +
+                ? '<img src="' + draft.photo + '" alt="صورة الحاجة اللي هتنشرها"><span class="photo-chip">دوس تغيّر الصورة</span>'
+                : '<span class="photo-empty">' +
+                  '<span class="photo-icon">' + icon('camera', 24) + '</span>' +
                   '<span class="photo-strong">صوّر الحاجة</span>' +
-                  '<span class="photo-hint">من الكاميرا أو من صور الموبايل</span></span>');
+                  '<span class="photo-hint">من الكاميرا أو من صور الموبايل</span>' +
+                  '</span>');
 
         return header('انشر حاجة', 'صورة ومكان، وخلاص',
             'صوّر الحاجة وهي واقفة في مكانها، وحدد الحي. مفيش اسم ولا حساب، ومحدش هيعرف مين نشرها.') +
@@ -312,12 +308,12 @@
                 '<p class="caption">صورة واحدة واضحة بتكفي.</p>') +
             group(null, 'المكان',
                 '<div class="chips" role="group" aria-label="الحي">' + chips + '</div>' +
-                '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn" data-variant="secondary" id="locate">حدد مكانها بالظبط</button></div>' +
+                '<div class="btn-row"><button type="button" class="btn btn-block" data-variant="secondary" id="locate">' + icon('pin', 18) + 'حدد مكانها بالظبط</button></div>' +
                 '<p class="caption">' + (draft.note || 'من غير تحديد دقيق، الإعلان بيظهر باسم الحي بس.') + '</p>') +
             group('النشر', null,
                 (draft.error ? '<p class="error" role="alert">' + draft.error + '</p>' : '') +
-                '<div class="btn-row"><button type="button" class="btn" data-variant="primary" id="publish"' +
-                (busy ? ' disabled aria-busy="true"' : '') + '>' + (busy ? 'بننشر…' : 'انشر الحاجة') + '</button></div>' +
+                '<button type="button" class="btn btn-block" data-variant="primary" id="publish"' +
+                (busy ? ' disabled aria-busy="true"' : '') + '>' + (busy ? 'بننشر…' : 'انشر الحاجة') + '</button>' +
                 '<p class="caption">الإعلان بيظهر على طول، وأي حد يقدر يشوفه.</p>');
     }
 
@@ -325,17 +321,18 @@
         var item = findItem(id);
         if (!item) {
             return header('الحاجة مش موجودة', 'يمكن اتمنحت أو اتشالت', 'الإعلان ده مش متاح دلوقتي.') +
-                group(null, null, '<div class="btn-row"><a class="btn" data-variant="secondary" href="#/">شوف الحاجات القريبة</a></div>');
+                '<div class="btn-row"><a class="btn btn-block" data-variant="secondary" href="#/">شوف الحاجات القريبة</a></div>';
         }
 
         var photo = item.photo
             ? '<figure class="figure"><img src="' + item.photo + '" alt="حاجة سايبها حد في ' + item.neighborhood + '"></figure>'
-            : '<figure class="figure"><div class="figure-empty" aria-hidden="true">📦</div></figure>';
+            : '<figure class="figure"><div class="figure-empty">' + icon('box', 44) + '</div></figure>';
 
         var facts = '<dl class="facts">' +
             '<div class="fact-row"><dt>الحالة</dt><dd>' + statusLabel(item.status) + '</dd></div>' +
             '<div class="fact-row"><dt>الحي</dt><dd>' + item.neighborhood + '</dd></div>' +
-            ((item.mine || item.distanceKm === null || item.distanceKm === undefined) ? '' : '<div class="fact-row"><dt>المسافة</dt><dd>' + distanceText(item) + '</dd></div>') +
+            ((item.mine || item.distanceKm === null || item.distanceKm === undefined) ? '' :
+                '<div class="fact-row"><dt>المسافة</dt><dd>' + item.distanceKm + ' كم</dd></div>') +
             '<div class="fact-row"><dt>نزلت</dt><dd>' + item.age + '</dd></div>' +
             '<div class="fact-row"><dt>دقة المكان</dt><dd>' + (item.exact ? 'المكان بالظبط' : 'الحي بس') + '</dd></div>' +
             '</dl>';
@@ -344,24 +341,24 @@
         if (item.status === 'given') {
             actions = group('خلاص', null,
                 '<div class="note"><p class="note-title">الحاجة اتمنحت</p><p>الإعلان ده مقفول. شوف الصور التانية القريبة منك.</p></div>' +
-                '<div class="btn-row" style="margin-top:14px"><a class="btn" data-variant="secondary" href="#/">شوف حاجات تانية</a></div>');
+                '<div class="btn-row"><a class="btn btn-block" data-variant="secondary" href="#/">شوف حاجات تانية</a></div>');
         } else if (item.mine) {
             actions = group(null, 'إعلانك',
                 '<div class="btn-row">' +
-                '<button type="button" class="btn" data-variant="primary" data-given="' + item.id + '">حد خدها، علّمها اتمنحت</button>' +
-                '<button type="button" class="btn" data-variant="ghost" data-remove="' + item.id + '">شيل الإعلان</button>' +
+                '<button type="button" class="btn btn-block" data-variant="primary" data-given="' + item.id + '">' + icon('check', 18) + 'حد خدها، علّمها اتمنحت</button>' +
+                '<button type="button" class="btn btn-block" data-variant="ghost" data-remove="' + item.id + '">' + icon('trash', 18) + 'شيل الإعلان</button>' +
                 '</div><p class="caption">لما تعلّمها اتمنحت، بتقفل الإعلان ومش بتظهر تاني في القايمة.</p>');
         } else {
             actions = group(null, 'روح خدها',
                 '<p class="intro" style="margin-top:0">مفيش حجز ولا كلام مع حد. افتح المكان في الخرايط وروح، واللي يوصل الأول ياخدها.</p>' +
-                '<div class="btn-row" style="margin-top:14px"><a class="btn" data-variant="primary" href="' + mapsUrl(item) + '" target="_blank" rel="noreferrer">افتح المكان في الخرايط</a></div>' +
+                '<div class="btn-row"><a class="btn btn-block" data-variant="primary" href="' + mapsUrl(item) + '" target="_blank" rel="noreferrer">' + icon('map', 18) + 'افتح المكان في الخرايط</a></div>' +
                 '<p class="caption">الرابط بيفتح جوجل مابس على ' + (item.exact ? 'مكان الحاجة' : 'حي ' + item.neighborhood) + '.</p>');
         }
 
         return header('حاجة في ' + item.neighborhood, metaText(item),
                 item.mine ? 'ده إعلانك إنت. لما حد ياخد الحاجة علّمها إنها اتمنحت.' : '') +
             (actionError ? '<p class="error" role="alert">' + actionError + '</p>' : '') +
-            group(null, 'الصورة', photo) +
+            group(null, null, photo) +
             group(null, 'المكان', facts) +
             actions;
     }
@@ -371,16 +368,20 @@
         var open = mine.filter(function (item) { return item.status === 'available'; }).length;
         var body;
         if (!mine.length) {
-            body = '<p class="intro" style="margin-top:0">لسه معندكش إعلانات. أول صورة تنشرها هتظهر هنا، وتظهر لكل اللي قريب منك.</p>' +
-                '<div class="btn-row" style="margin-top:14px"><a class="btn" data-variant="secondary" href="#/post">انشر أول حاجة</a></div>';
+            body = '<div class="empty">' +
+                '<div class="empty-icon">' + icon('camera', 28) + '</div>' +
+                '<h2>لسه منشرتش حاجة</h2>' +
+                '<p>أول صورة تنشرها هتظهر هنا، وتظهر لكل اللي قريب منك.</p>' +
+                '<a class="btn" data-variant="primary" href="#/post">انشر أول حاجة</a>' +
+                '</div>';
         } else {
             body = '<div class="mine-list">' + mine.map(function (item) {
                 return '<div class="mine-item">' + card(item) +
                     '<div class="mine-actions">' +
                     (item.status === 'available'
-                        ? '<button type="button" class="btn" data-variant="secondary" data-given="' + item.id + '">اتمنحت</button>'
+                        ? '<button type="button" class="btn" data-variant="secondary" data-given="' + item.id + '">' + icon('check', 16) + 'اتمنحت</button>'
                         : '') +
-                    '<button type="button" class="btn" data-variant="ghost" data-remove="' + item.id + '">شيل</button>' +
+                    '<button type="button" class="btn" data-variant="ghost" data-remove="' + item.id + '">' + icon('trash', 16) + 'شيل</button>' +
                     '</div></div>';
             }).join('') + '</div>';
         }
@@ -391,7 +392,7 @@
                     : 'اللي نشرته من الجهاز ده. مفيش حساب، فالقايمة دي محفوظة هنا بس.') +
                 (storageBroken ? ' المتصفح رفض يحفظ آخر إعلان، فممكن يضيع لو قفلت الصفحة.' : '')) +
             (loadError ? '<p class="error" role="alert">' + loadError + '</p>' : '') +
-            group(mine.length ? photosLabel(mine.length) : 'من غير صور', 'اللي نزلته', body);
+            group(mine.length ? photosLabel(mine.length) : null, mine.length ? 'اللي نزلته' : null, body);
     }
 
     function render() {
@@ -409,7 +410,7 @@
             var id = decodeURIComponent(hash.slice('/item/'.length));
             if (REMOTE && !findItem(id) && !asked[id]) {
                 asked[id] = true;
-                app.innerHTML = loadingView();
+                app.innerHTML = skeleton();
                 fetchItem(id).then(render);
                 return;
             }
@@ -419,14 +420,14 @@
             bindPost();
         } else if (hash === '/mine') {
             if (REMOTE && mineList === null) {
-                app.innerHTML = loadingView();
+                app.innerHTML = skeleton();
                 refreshMine().then(render);
                 return;
             }
             app.innerHTML = viewMine();
         } else {
             if (REMOTE && feed === null) {
-                app.innerHTML = loadingView();
+                app.innerHTML = skeleton();
                 refreshFeed().then(render);
                 return;
             }
