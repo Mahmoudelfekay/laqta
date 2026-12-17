@@ -429,3 +429,9 @@ img { max-width: 100%; }
     accent-color: var(--brand);
     flex: none;
 }
+
+.chip-sm { font-size: 13.5px; padding: 7px 13px; }
+
+.chip-add { border-style: dashed; color: var(--muted); }
+
+.filter-row { margin: 4px 0 2px; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }

@@ -11,7 +11,11 @@
 
     var app = document.getElementById('app');
     var draft = { photo: '', neighborhood: '', exact: false, lat: null, lng: null, note: '', error: '',
-        locating: false, located: false, hideExact: false, manual: false, locNote: '' };
+        locating: false, located: false, hideExact: false, manual: false, locNote: '', category: 'أخرى' };
+
+    var DEFAULT_CATS = ['أثاث', 'إلكترونيات', 'ملابس', 'أدوات منزلية', 'ألعاب', 'أخرى'];
+    var cats = null;
+    var filterCat = null;
 
     var HOODS = [
         { name: 'العليا', lat: 24.6925, lng: 46.6850 },
@@ -167,7 +171,7 @@
         });
     }
 
-    var ROW_FIELDS = 'id,photo_path,neighborhood,lat,lng,exact_location,status,created_at';
+    var ROW_FIELDS = 'id,photo_path,neighborhood,lat,lng,exact_location,status,created_at,category';
 
     function ageText(iso) {
         var time = Date.parse(iso);
@@ -189,6 +193,7 @@
             distanceKm: null,
             age: ageText(row.created_at),
             status: row.status === 'gone' ? 'given' : 'available',
+            category: row.category || 'أخرى',
             photo: row.photo_path,
             mine: forceMine === true || store.mine.indexOf(row.id) >= 0,
             exact: !!row.exact_location,
@@ -230,6 +235,29 @@
             });
     }
 
+    function loadCats() {
+        if (cats !== null) return Promise.resolve();
+        return api('/rest/v1/categories?select=name&order=created_at.asc')
+            .then(function (rows) {
+                var names = (rows || []).map(function (row) { return row.name; });
+                cats = names.length ? names : DEFAULT_CATS.slice();
+            })
+            .catch(function () { cats = cats || DEFAULT_CATS.slice(); });
+    }
+
+    function addCat(name) {
+        var clean = String(name || '').trim().slice(0, 24);
+        if (clean.length < 2) return;
+        if (cats && cats.indexOf(clean) < 0) cats.push(clean);
+        draft.category = clean;
+        render();
+        api('/rest/v1/categories', {
+            method: 'POST',
+            headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify([{ name: clean }])
+        }).catch(function () {});
+    }
+
     function fetchItem(id) {
         return api('/rest/v1/items?select=' + ROW_FIELDS + '&id=eq.' + encodeURIComponent(id))
             .then(function (rows) {
@@ -248,6 +276,7 @@
                 distanceKm: null,
                 age: item.age,
                 status: store.taken[item.id] ? 'given' : (item.status || 'available'),
+                category: item.category || 'أخرى',
                 photo: item.photo,
                 mine: !!item.mine,
                 exact: !!item.exact,
@@ -345,25 +374,42 @@
             '</div>' +
             '<div class="card-body">' +
             '<div class="card-place">' + item.neighborhood + '</div>' +
-            '<div class="card-meta">' + metaText(item) + '</div>' +
+            '<div class="card-meta">' + (item.category || 'أخرى') + ' · ' + metaText(item) + '</div>' +
             '</div></a>';
     }
 
     function viewFeed() {
-        var all = allItems();
+        var everything = allItems();
+        var present = [];
+        everything.forEach(function (item) {
+            if (item.category && present.indexOf(item.category) < 0) present.push(item.category);
+        });
+        var all = filterCat ? everything.filter(function (item) { return item.category === filterCat; }) : everything;
         var open = all.filter(function (item) { return item.status === 'available'; }).length;
+        var filters = '';
+        if (present.length > 1 || (present.length === 1 && present[0] !== 'أخرى')) {
+            var chips = ['الكل'].concat(present).map(function (name) {
+                var value = name === 'الكل' ? null : name;
+                var active = (value === null && !filterCat) || value === filterCat;
+                return '<button type="button" class="chip chip-sm" data-filter="' + (value || '') + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + name + '</button>';
+            }).join('');
+            filters = '<div class="chips filter-row" role="group" aria-label="تصفية بالنوع">' + chips + '</div>';
+        }
         return header(
             'القريب منك',
             open ? itemsLabel(open) + ' متاحة في الرياض' : 'لسه مفيش حاجات متاحة',
             'صور ومكان، وخلاص. مفيش أسماء ولا حسابات. شوف حاجة قريبة منك وروح خدها، اللي يوصل الأول ياخدها.'
         ) +
             (loadError ? '<p class="error" role="alert">' + loadError + '</p>' : '') +
+            filters +
             (all.length
                 ? group(photosLabel(all.length), 'الأقرب ليك', '<div class="feed">' + all.map(card).join('') + '</div>') +
                   group('انشر إنت كمان', null,
                     '<p class="intro" style="margin-top:0">عندك حاجة مستغني عنها؟ صوّرها وهي واقفة في مكانها، وحدد الحي.</p>' +
                     '<div class="btn-row"><a class="btn btn-block" data-variant="secondary" href="#/post">' + icon('camera', 18) + 'انشر حاجة</a></div>')
-                : '<section class="group">' + emptyState() + '</section>');
+                : '<section class="group">' + (filterCat
+                    ? '<div class="empty"><div class="empty-icon">' + icon('box', 28) + '</div><h2>مفيش في ' + filterCat + ' دلوقتي</h2><p>جرّب نوع تاني، أو شوف الكل.</p><button type="button" class="btn" data-variant="secondary" data-filter="">شوف الكل</button></div>'
+                    : emptyState()) + '</section>');
     }
 
     function viewPost() {
@@ -393,11 +439,20 @@
             '</label>' +
             '</div>';
 
+        var catChips = (cats || DEFAULT_CATS).map(function (name) {
+            return '<button type="button" class="chip chip-sm" data-cat="' + name + '" aria-pressed="' +
+                (draft.category === name ? 'true' : 'false') + '">' + name + '</button>';
+        }).join('');
+
         return header('انشر حاجة', 'صورة ومكان، وخلاص',
             'صوّر الحاجة وهي واقفة في مكانها، وحدد الحي. مفيش اسم ولا حساب، ومحدش هيعرف مين نشرها.') +
             group(null, 'الصورة',
                 photoBox +
                 '<p class="caption">صورة واحدة واضحة بتكفي.</p>') +
+            group(null, 'النوع',
+                '<div class="chips" role="group" aria-label="نوع الحاجة">' + catChips +
+                '<button type="button" class="chip chip-sm chip-add" id="add-cat" aria-label="ضيف نوع جديد">+ نوع جديد</button>' +
+                '</div>') +
             group(null, 'المكان',
                 '<div class="loc">' +
                 '<span class="loc-icon">' + icon('pin', 20) + '</span>' +
@@ -442,6 +497,7 @@
 
         var facts = '<dl class="facts">' +
             '<div class="fact-row"><dt>الحالة</dt><dd>' + statusLabel(item.status) + '</dd></div>' +
+            '<div class="fact-row"><dt>النوع</dt><dd>' + (item.category || 'أخرى') + '</dd></div>' +
             '<div class="fact-row"><dt>المكان</dt><dd>' + (item.neighborhood || 'الرياض') + '</dd></div>' +
             ((item.mine || item.distanceKm === null || item.distanceKm === undefined) ? '' :
                 '<div class="fact-row"><dt>المسافة</dt><dd>' + item.distanceKm + ' كم</dd></div>') +
@@ -482,6 +538,10 @@
             (actionError ? '<p class="error" role="alert">' + actionError + '</p>' : '') +
             (actionNote ? '<p class="note">' + actionNote + '</p>' : '') +
             group(null, null, photo) +
+            group(null, 'النوع',
+                '<div class="chips" role="group" aria-label="نوع الحاجة">' + catChips +
+                '<button type="button" class="chip chip-sm chip-add" id="add-cat" aria-label="ضيف نوع جديد">+ نوع جديد</button>' +
+                '</div>') +
             group(null, 'المكان', facts) +
             actions;
     }
@@ -539,7 +599,12 @@
             }
             app.innerHTML = viewItem(id);
         } else if (hash === '/post') {
-            app.innerHTML = viewPost();
+            if (cats === null) {
+                app.innerHTML = viewPost();
+                loadCats().then(render);
+            } else {
+                app.innerHTML = viewPost();
+            }
             bindPost();
         } else if (hash === '/mine') {
             if (REMOTE && mineList === null) {
@@ -663,6 +728,13 @@
                 removeItem(button.getAttribute('data-remove'));
             });
         });
+        app.querySelectorAll('[data-filter]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var value = button.getAttribute('data-filter');
+                filterCat = value ? value : null;
+                render();
+            });
+        });
         app.querySelectorAll('[data-report]').forEach(function (button) {
             button.addEventListener('click', function () {
                 reportItem(button.getAttribute('data-report'));
@@ -736,6 +808,7 @@
                     neighborhood: draft.neighborhood,
                     lat: lat,
                     lng: lng,
+                    category: draft.category || 'أخرى',
                     exact_location: exact,
                     photo_bytes: photoBytes,
                     device_key: key
@@ -751,7 +824,8 @@
             mineList = null;
             busy = false;
             draft = { photo: '', neighborhood: draft.neighborhood, exact: false, lat: draft.lat, lng: draft.lng,
-                note: '', error: '', locating: false, located: draft.located, hideExact: draft.hideExact, manual: draft.manual, locNote: '' };
+                note: '', error: '', locating: false, located: draft.located, hideExact: draft.hideExact, manual: draft.manual, locNote: '',
+                category: draft.category };
             location.hash = '#/item/' + row.id;
             render();
         }).catch(function (error) {
@@ -770,6 +844,19 @@
                 draft.error = '';
                 render();
             });
+        });
+
+        app.querySelectorAll('[data-cat]').forEach(function (chip) {
+            chip.addEventListener('click', function () {
+                draft.category = chip.getAttribute('data-cat');
+                render();
+            });
+        });
+
+        var addCatBtn = document.getElementById('add-cat');
+        if (addCatBtn) addCatBtn.addEventListener('click', function () {
+            var name = window.prompt('اسم النوع الجديد');
+            if (name) addCat(name);
         });
 
         var locateBtn = document.getElementById('locate');
