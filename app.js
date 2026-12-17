@@ -279,11 +279,11 @@
         ) +
             (loadError ? '<p class="error" role="alert">' + loadError + '</p>' : '') +
             (all.length
-                ? group(photosLabel(all.length), 'الأقرب ليك', '<div class="feed">' + all.map(card).join('') + '</div>')
-                : '<section class="group">' + emptyState() + '</section>') +
-            group('انشر إنت كمان', null,
-                '<p class="intro" style="margin-top:0">عندك حاجة مستغني عنها؟ صوّرها وهي واقفة في مكانها، وحدد الحي.</p>' +
-                '<div class="btn-row"><a class="btn btn-block" data-variant="secondary" href="#/post">' + icon('camera', 18) + 'انشر حاجة</a></div>');
+                ? group(photosLabel(all.length), 'الأقرب ليك', '<div class="feed">' + all.map(card).join('') + '</div>') +
+                  group('انشر إنت كمان', null,
+                    '<p class="intro" style="margin-top:0">عندك حاجة مستغني عنها؟ صوّرها وهي واقفة في مكانها، وحدد الحي.</p>' +
+                    '<div class="btn-row"><a class="btn btn-block" data-variant="secondary" href="#/post">' + icon('camera', 18) + 'انشر حاجة</a></div>')
+                : '<section class="group">' + emptyState() + '</section>');
     }
 
     function viewPost() {
