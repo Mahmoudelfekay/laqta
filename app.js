@@ -46,7 +46,7 @@
         return best;
     }
 
-    function locate() {
+    function locateMe() {
         if (!navigator.geolocation) {
             draft.locating = false;
             draft.manual = true;
@@ -758,11 +758,11 @@
             });
         });
 
-        var locate = document.getElementById('locate');
-        if (locate) locate.addEventListener('click', function () {
+        var locateBtn = document.getElementById('locate');
+        if (locateBtn) locateBtn.addEventListener('click', function () {
             draft.located = false;
             draft.manual = false;
-            locate();
+            locateMe();
         });
 
         var hideExact = document.getElementById('hide-exact');
@@ -770,7 +770,7 @@
             draft.hideExact = hideExact.checked;
         });
 
-        if (!draft.located && !draft.locating && !draft.manual) locate();
+        if (!draft.located && !draft.locating && !draft.manual) locateMe();
 
         var publish = document.getElementById('publish');
         if (publish) publish.addEventListener('click', function () {
