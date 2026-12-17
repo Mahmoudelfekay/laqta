@@ -296,10 +296,10 @@
     }
 
     function mapsUrl(item) {
-        if (item.exact && typeof item.lat === 'number' && typeof item.lng === 'number') {
-            return 'https://www.google.com/maps/search/?api=1&query=' + item.lat + ',' + item.lng;
+        if (typeof item.lat === 'number' && typeof item.lng === 'number') {
+            return 'https://www.google.com/maps?q=' + item.lat + ',' + item.lng;
         }
-        return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(item.neighborhood + '، الرياض');
+        return 'https://www.google.com/maps?q=' + encodeURIComponent((item.neighborhood || 'الرياض') + '، الرياض');
     }
 
     function header(title, fact, intro) {
@@ -456,6 +456,7 @@
         } else if (item.mine) {
             actions = group(null, 'إعلانك',
                 '<div class="btn-row">' +
+                '<a class="btn btn-block" data-variant="secondary" href="' + mapsUrl(item) + '" target="_blank" rel="noreferrer">' + icon('map', 18) + 'افتح المكان على جوجل مابس</a>' +
                 '<button type="button" class="btn btn-block" data-variant="primary" data-given="' + item.id + '">' + icon('check', 18) + 'حد خدها، علّمها اتمنحت</button>' +
                 '<button type="button" class="btn btn-block" data-variant="ghost" data-remove="' + item.id + '">' + icon('trash', 18) + 'شيل الإعلان</button>' +
                 '</div><p class="caption">لما تعلّمها اتمنحت، بتقفل الإعلان ومش بتظهر تاني في القايمة.</p>');
@@ -463,8 +464,10 @@
             var reported = store.reports.indexOf(item.id) >= 0;
             actions = group(null, 'روح خدها',
                 '<p class="intro" style="margin-top:0">مفيش حجز ولا كلام مع حد. افتح المكان في الخرايط وروح، واللي يوصل الأول ياخدها.</p>' +
-                '<div class="btn-row"><a class="btn btn-block" data-variant="primary" href="' + mapsUrl(item) + '" target="_blank" rel="noreferrer">' + icon('map', 18) + 'افتح المكان في الخرايط</a></div>' +
-                '<p class="caption">الرابط بيفتح جوجل مابس على ' + (item.exact ? 'مكان الحاجة' : 'حي ' + item.neighborhood) + '.</p>' +
+                '<div class="btn-row"><a class="btn btn-block" data-variant="primary" href="' + mapsUrl(item) + '" target="_blank" rel="noreferrer">' + icon('map', 18) + 'افتح المكان على جوجل مابس</a></div>' +
+                '<p class="caption">' + (item.exact
+                    ? 'الزرار بيفتح المكان بالظبط على جوجل مابس.'
+                    : 'الزرار بيفتح منطقة الحي على جوجل مابس، من غير العنوان بالظبط.') + '</p>' +
                 '<div class="btn-row"><button type="button" class="btn btn-block" data-variant="secondary" data-share="' + item.id + '">' + icon('share', 18) + 'شاركها مع حد</button>' +
                 '<button type="button" class="btn btn-block" data-variant="ghost" data-report="' + item.id + '"' + (reported ? ' disabled' : '') + '>' + icon('flag', 18) + (reported ? 'اتبلّغ عنه' : 'بلّغ عن الإعلان') + '</button></div>') +
                 group('خد بالك', null,
