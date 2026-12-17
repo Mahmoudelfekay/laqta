@@ -16,6 +16,7 @@
     var DEFAULT_CATS = ['أثاث', 'إلكترونيات', 'ملابس', 'أدوات منزلية', 'ألعاب', 'أخرى'];
     var cats = null;
     var filterCat = null;
+    var fb = { text: '', state: 'idle', error: '' };
 
     var HOODS = [
         { name: 'العليا', lat: 24.6925, lng: 46.6850 },
@@ -100,6 +101,7 @@
     var busy = false;
     var asked = {};
     var lastRoute = null;
+    var lastPage = '#/';
 
     var ICONS = {
         pin: '<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
@@ -574,8 +576,58 @@
             group(mine.length ? photosLabel(mine.length) : null, mine.length ? 'اللي نزلته' : null, body);
     }
 
+    function viewFeedback() {
+        var body;
+        if (fb.state === 'sent') {
+            body = '<div class="empty">' +
+                '<div class="empty-icon">' + icon('check', 28) + '</div>' +
+                '<h2>وصلت</h2>' +
+                '<p>شكراً، كلمتك وصلت. بنقراها كلها.</p>' +
+                '<a class="btn" data-variant="secondary" href="#/">ارجع للحاجات</a>' +
+                '</div>';
+        } else {
+            body = '<div class="field-wrap">' +
+                '<textarea id="fb-text" class="field" rows="5" maxlength="2000" placeholder="اكتب اقتراحك أو شكوتك…">' + fb.text + '</textarea>' +
+                '<p class="caption">مفيش أسماء ولا حسابات. بنشوف الكلام بس، ومعاه الصفحة اللي كنت فيها ووقت الإرسال.</p>' +
+                (fb.error ? '<p class="error" role="alert">' + fb.error + '</p>' : '') +
+                '<button type="button" class="btn btn-block" data-variant="primary" id="fb-send"' +
+                (fb.state === 'sending' ? ' disabled' : '') + '>' + (fb.state === 'sending' ? 'بنبعت…' : 'ابعت') + '</button>' +
+                '</div>';
+        }
+        return header('اقتراح أو شكوى', 'كلمة منك بتفرق', 'حاجة مش شغالة؟ حاجة ناقصة؟ اكتبها هنا.') + group(null, null, body);
+    }
+
+    function sendFeedback() {
+        var text = String(fb.text || '').trim();
+        if (text.length < 2) {
+            fb.error = 'اكتب كلمتك الأول.';
+            render();
+            return;
+        }
+        fb.state = 'sending';
+        fb.error = '';
+        render();
+        api('/rest/v1/feedback', {
+            method: 'POST',
+            headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify([{
+                message: text.slice(0, 2000),
+                page: lastPage || '#/',
+                device_key: deviceKey()
+            }])
+        }).then(function () {
+            fb = { text: '', state: 'sent', error: '' };
+            render();
+        }).catch(function () {
+            fb.state = 'idle';
+            fb.error = 'مقدرناش نبعت دلوقتي. اتأكد من النت وجرّب تاني.';
+            render();
+        });
+    }
+
     function render() {
         var hash = (location.hash || '#/').replace(/^#/, '');
+        if (hash !== '/feedback') lastPage = hash;
         var tab = '/';
         if (hash.indexOf('/post') === 0) tab = '/post';
         else if (hash.indexOf('/mine') === 0) tab = '/mine';
@@ -602,6 +654,14 @@
                 app.innerHTML = viewPost();
             }
             bindPost();
+        } else if (hash === '/feedback') {
+            app.innerHTML = viewFeedback();
+            var box = document.getElementById('fb-text');
+            if (box) {
+                box.addEventListener('input', function () { fb.text = box.value; });
+            }
+            var send = document.getElementById('fb-send');
+            if (send) send.addEventListener('click', sendFeedback);
         } else if (hash === '/mine') {
             if (REMOTE && mineList === null) {
                 app.innerHTML = skeleton();
