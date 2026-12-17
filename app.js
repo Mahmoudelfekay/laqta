@@ -418,7 +418,7 @@
                 (draft.neighborhood === hood ? 'true' : 'false') + '">' + hood + '</button>';
         }).join('');
 
-        var photoBox = '<label class="photo-box" for="camera-input" role="button" aria-label="صوّر الحاجة بالكاميرا">' +
+        var photoBox = '<label class="photo-box" for="camera-input">' +
             '<input type="file" id="camera-input" accept="image/*" capture="environment" class="photo-input" aria-label="صوّر الحاجة بالكاميرا">' +
             (draft.photo
                 ? '<img src="' + draft.photo + '" alt="صورة الحاجة اللي هتنشرها">' +
@@ -538,10 +538,6 @@
             (actionError ? '<p class="error" role="alert">' + actionError + '</p>' : '') +
             (actionNote ? '<p class="note">' + actionNote + '</p>' : '') +
             group(null, null, photo) +
-            group(null, 'النوع',
-                '<div class="chips" role="group" aria-label="نوع الحاجة">' + catChips +
-                '<button type="button" class="chip chip-sm chip-add" id="add-cat" aria-label="ضيف نوع جديد">+ نوع جديد</button>' +
-                '</div>') +
             group(null, 'المكان', facts) +
             actions;
     }
