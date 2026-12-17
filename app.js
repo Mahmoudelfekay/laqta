@@ -373,6 +373,7 @@
         }).join('');
 
         var photoBox = '<label class="photo-box" for="camera-input" role="button" aria-label="صوّر الحاجة بالكاميرا">' +
+            '<input type="file" id="camera-input" accept="image/*" capture="environment" class="photo-input" aria-label="صوّر الحاجة بالكاميرا">' +
             (draft.photo
                 ? '<img src="' + draft.photo + '" alt="صورة الحاجة اللي هتنشرها">' +
                   '<span class="photo-chip">دوس تصوّر صورة تانية</span>'
@@ -383,8 +384,7 @@
                   '</span>') +
             '</label>' +
             '<div class="photo-actions">' +
-            '<label class="btn btn-block" data-variant="primary">' +
-            '<input type="file" id="camera-input" accept="image/*" capture="environment" class="file-cover" aria-label="صوّر الحاجة بالكاميرا">' +
+            '<label class="btn btn-block" data-variant="primary" for="camera-input">' +
             icon('camera', 18) + (draft.photo ? 'صورة تانية بالكاميرا' : 'صوّر الحاجة') +
             '</label>' +
             '<label class="btn btn-block" data-variant="secondary">' +
