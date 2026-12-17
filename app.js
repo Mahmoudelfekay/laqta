@@ -10,7 +10,80 @@
     var NEIGHBORHOODS = ['العليا', 'حطين', 'الملقا', 'النرجس', 'الياسمين', 'الشفا'];
 
     var app = document.getElementById('app');
-    var draft = { photo: '', neighborhood: '', exact: false, lat: null, lng: null, note: '', error: '' };
+    var draft = { photo: '', neighborhood: '', exact: false, lat: null, lng: null, note: '', error: '',
+        locating: false, located: false, hideExact: false, manual: false, locNote: '' };
+
+    var HOODS = [
+        { name: 'العليا', lat: 24.6925, lng: 46.6850 },
+        { name: 'حطين', lat: 24.7750, lng: 46.6000 },
+        { name: 'الملقا', lat: 24.7900, lng: 46.6100 },
+        { name: 'النرجس', lat: 24.8300, lng: 46.6600 },
+        { name: 'الياسمين', lat: 24.8400, lng: 46.6900 },
+        { name: 'الشفا', lat: 24.5600, lng: 46.6000 },
+        { name: 'العقيق', lat: 24.7900, lng: 46.6300 },
+        { name: 'الورود', lat: 24.7200, lng: 46.6600 },
+        { name: 'المروج', lat: 24.7400, lng: 46.6600 },
+        { name: 'الربيع', lat: 24.7600, lng: 46.6500 },
+        { name: 'الملز', lat: 24.6600, lng: 46.7000 },
+        { name: 'النخيل', lat: 24.7600, lng: 46.6300 },
+        { name: 'الصحافة', lat: 24.8100, lng: 46.6300 },
+        { name: 'الدرعية', lat: 24.7300, lng: 46.5700 }
+    ];
+
+    function distanceKm(a, b, c, d) {
+        var R = 6371, dLat = (c - a) * Math.PI / 180, dLng = (d - b) * Math.PI / 180;
+        var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * R * Math.asin(Math.sqrt(x));
+    }
+
+    function nearestHood(lat, lng) {
+        var best = null, bestKm = 1e9;
+        HOODS.forEach(function (hood) {
+            var km = distanceKm(lat, lng, hood.lat, hood.lng);
+            if (km < bestKm) { bestKm = km; best = hood.name; }
+        });
+        return best;
+    }
+
+    function locate() {
+        if (!navigator.geolocation) {
+            draft.locating = false;
+            draft.manual = true;
+            draft.locNote = 'المتصفح ده مش بيدعم تحديد الموقع. اختار الحي من القايمة.';
+            render();
+            return;
+        }
+        draft.locating = true;
+        draft.locNote = '';
+        render();
+        navigator.geolocation.getCurrentPosition(function (position) {
+            draft.lat = position.coords.latitude;
+            draft.lng = position.coords.longitude;
+            draft.located = true;
+            draft.locating = false;
+            draft.neighborhood = nearestHood(draft.lat, draft.lng) || 'الرياض';
+            render();
+            refineName(draft.lat, draft.lng);
+        }, function () {
+            draft.locating = false;
+            draft.manual = true;
+            draft.locNote = 'المتصفح رفض تحديد الموقع. اختار الحي من القايمة، أو اسمح بالموقع من إعدادات المتصفح.';
+            render();
+        }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+    }
+
+    function refineName(lat, lng) {
+        var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=ar&lat=' + lat + '&lon=' + lng;
+        fetch(url).then(function (response) { return response.json(); }).then(function (data) {
+            var address = (data && data.address) || {};
+            var name = address.suburb || address.neighbourhood || address.city_district || address.quarter || address.village;
+            if (name && name !== draft.neighborhood) {
+                draft.neighborhood = name;
+                render();
+            }
+        }).catch(function () {});
+    }
     var store = loadStore();
     var storageBroken = false;
 
@@ -22,6 +95,7 @@
     var actionNote = '';
     var busy = false;
     var asked = {};
+    var lastRoute = null;
 
     var ICONS = {
         pin: '<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
@@ -298,24 +372,54 @@
                 (draft.neighborhood === hood ? 'true' : 'false') + '">' + hood + '</button>';
         }).join('');
 
-        var photoBox = '<input type="file" id="photo-input" accept="image/*" class="photo-input" aria-label="صورة الحاجة">' +
+        var photoBox = '<div class="photo-box">' +
             (draft.photo
-                ? '<img src="' + draft.photo + '" alt="صورة الحاجة اللي هتنشرها"><span class="photo-chip">دوس تغيّر الصورة</span>'
+                ? '<img src="' + draft.photo + '" alt="صورة الحاجة اللي هتنشرها">'
                 : '<span class="photo-empty">' +
                   '<span class="photo-icon">' + icon('camera', 24) + '</span>' +
                   '<span class="photo-strong">صوّر الحاجة</span>' +
-                  '<span class="photo-hint">من الكاميرا أو من صور الموبايل</span>' +
-                  '</span>');
+                  '<span class="photo-hint">من الكاميرا على طول، أو من صور الموبايل</span>' +
+                  '</span>') +
+            '</div>' +
+            '<div class="photo-actions">' +
+            '<label class="btn btn-block" data-variant="primary">' +
+            '<input type="file" id="camera-input" accept="image/*" capture="environment" class="file-cover" aria-label="صوّر الحاجة بالكاميرا">' +
+            icon('camera', 18) + (draft.photo ? 'صورة تانية بالكاميرا' : 'صوّر الحاجة') +
+            '</label>' +
+            '<label class="btn btn-block" data-variant="secondary">' +
+            '<input type="file" id="gallery-input" accept="image/*" class="file-cover" aria-label="اختار صورة من الموبايل">' +
+            (draft.photo ? 'غيّرها من الصور' : 'من صور الموبايل') +
+            '</label>' +
+            '</div>';
 
         return header('انشر حاجة', 'صورة ومكان، وخلاص',
             'صوّر الحاجة وهي واقفة في مكانها، وحدد الحي. مفيش اسم ولا حساب، ومحدش هيعرف مين نشرها.') +
             group(null, 'الصورة',
-                '<label class="photo-box" id="pick-photo">' + photoBox + '</label>' +
+                photoBox +
                 '<p class="caption">صورة واحدة واضحة بتكفي.</p>') +
             group(null, 'المكان',
-                '<div class="chips" role="group" aria-label="الحي">' + chips + '</div>' +
-                '<div class="btn-row"><button type="button" class="btn btn-block" data-variant="secondary" id="locate">' + icon('pin', 18) + 'حدد مكانها بالظبط</button></div>' +
-                '<p class="caption">' + (draft.note || 'من غير تحديد دقيق، الإعلان بيظهر باسم الحي بس.') + '</p>') +
+                '<div class="loc">' +
+                '<span class="loc-icon">' + icon('pin', 20) + '</span>' +
+                '<span class="loc-text">' +
+                (draft.locating
+                    ? 'بندور على موقعك…'
+                    : (draft.located
+                        ? 'موقعك الحالي: <strong>' + (draft.neighborhood || 'الرياض') + '</strong>'
+                        : (draft.manual ? 'اختار الحي من القايمة' : 'مفيش موقع لسه'))) +
+                '</span>' +
+                (draft.located
+                    ? '<button type="button" class="btn btn-small" data-variant="ghost" id="locate">حدّث</button>'
+                    : '') +
+                '</div>' +
+                (draft.located
+                    ? '<label class="switch"><input type="checkbox" id="hide-exact"' + (draft.hideExact ? ' checked' : '') + '>' +
+                      '<span>إظهار الحي بس من غير المكان بالظبط</span></label>'
+                    : '') +
+                (draft.locNote ? '<p class="caption">' + draft.locNote + '</p>' : '') +
+                (draft.manual ? '<div class="chips" role="group" aria-label="الحي" style="margin-top:12px">' + chips + '</div>' : '') +
+                (draft.located
+                    ? '<p class="caption">الإعلان بيظهر بالحي. المكان بالظبط بيتفتح في الخرايط للي يحب يروح.</p>'
+                    : '<p class="caption">' + (draft.manual ? 'اختار الحي اللي الحاجة واقفة فيه.' : 'بناخد مكانك من الموبايل تلقائي.') + '</p>')) +
             group('النشر', null,
                 '<div class="note" style="margin-bottom:14px"><p class="note-title">قبل ما تنشر</p>' +
                 '<p>صوّر الحاجة من بره البيت. متحطش في الصورة أوراق فيها اسمك أو عنوانك، ولا صور فيها حد من أهلك.</p></div>' +
@@ -338,7 +442,7 @@
 
         var facts = '<dl class="facts">' +
             '<div class="fact-row"><dt>الحالة</dt><dd>' + statusLabel(item.status) + '</dd></div>' +
-            '<div class="fact-row"><dt>الحي</dt><dd>' + item.neighborhood + '</dd></div>' +
+            '<div class="fact-row"><dt>المكان</dt><dd>' + (item.neighborhood || 'الرياض') + '</dd></div>' +
             ((item.mine || item.distanceKm === null || item.distanceKm === undefined) ? '' :
                 '<div class="fact-row"><dt>المسافة</dt><dd>' + item.distanceKm + ' كم</dd></div>') +
             '<div class="fact-row"><dt>نزلت</dt><dd>' + item.age + '</dd></div>' +
@@ -450,7 +554,11 @@
             app.innerHTML = viewFeed();
         }
         bindCommon();
-        window.scrollTo(0, 0);
+        var key = hash.indexOf('/item/') === 0 ? '/item' : hash;
+        if (key !== lastRoute) {
+            lastRoute = key;
+            window.scrollTo(0, 0);
+        }
     }
 
     function markGone(id) {
@@ -590,7 +698,9 @@
         render();
         var key = deviceKey();
         var path = key + '/' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7) + '.jpg';
-        var exact = draft.exact && typeof draft.lat === 'number' && typeof draft.lng === 'number';
+        var exact = !draft.hideExact && typeof draft.lat === 'number' && typeof draft.lng === 'number';
+        var lat = typeof draft.lat === 'number' ? (exact ? draft.lat : Math.round(draft.lat * 100) / 100) : null;
+        var lng = typeof draft.lng === 'number' ? (exact ? draft.lng : Math.round(draft.lng * 100) / 100) : null;
         fetch(draft.photo).then(function (response) {
             return response.blob();
         }).then(function (blob) {
@@ -613,8 +723,8 @@
                 body: JSON.stringify([{
                     photo_path: publicUrl,
                     neighborhood: draft.neighborhood,
-                    lat: exact ? draft.lat : null,
-                    lng: exact ? draft.lng : null,
+                    lat: lat,
+                    lng: lng,
                     exact_location: exact,
                     device_key: key
                 }])
@@ -628,7 +738,8 @@
             feed = null;
             mineList = null;
             busy = false;
-            draft = { photo: '', neighborhood: '', exact: false, lat: null, lng: null, note: '', error: '' };
+            draft = { photo: '', neighborhood: draft.neighborhood, exact: false, lat: draft.lat, lng: draft.lng,
+                note: '', error: '', locating: false, located: draft.located, hideExact: draft.hideExact, manual: draft.manual, locNote: '' };
             location.hash = '#/item/' + row.id;
             render();
         }).catch(function () {
@@ -649,24 +760,17 @@
 
         var locate = document.getElementById('locate');
         if (locate) locate.addEventListener('click', function () {
-            if (!navigator.geolocation) {
-                draft.note = 'المتصفح ده مش بيدعم تحديد الموقع. اختار الحي وهنشتغل بيه.';
-                render();
-                return;
-            }
-            draft.note = 'بندور على موقعك…';
-            render();
-            navigator.geolocation.getCurrentPosition(function (position) {
-                draft.exact = true;
-                draft.lat = position.coords.latitude;
-                draft.lng = position.coords.longitude;
-                draft.note = 'حددنا موقعك. رابط الخرايط هيوصل للمكان بالظبط.';
-                render();
-            }, function () {
-                draft.note = 'المتصفح رفض تحديد الموقع. اختار الحي، والإعلان هيظهر بالحي بس.';
-                render();
-            }, { timeout: 8000 });
+            draft.located = false;
+            draft.manual = false;
+            locate();
         });
+
+        var hideExact = document.getElementById('hide-exact');
+        if (hideExact) hideExact.addEventListener('change', function () {
+            draft.hideExact = hideExact.checked;
+        });
+
+        if (!draft.located && !draft.locating && !draft.manual) locate();
 
         var publish = document.getElementById('publish');
         if (publish) publish.addEventListener('click', function () {
@@ -676,8 +780,8 @@
                 render();
                 return;
             }
-            if (!draft.neighborhood) {
-                draft.error = 'حدد الحي اللي الحاجة واقفة فيه.';
+            if (!draft.located && !draft.neighborhood) {
+                draft.error = 'محتاجين مكان الحاجة. اسمح للمتصفح بموقعك، أو اختار الحي.';
                 render();
                 return;
             }
@@ -687,7 +791,7 @@
     }
 
     app.addEventListener('change', function (event) {
-        if (!event.target || event.target.id !== 'photo-input') return;
+        if (!event.target || (event.target.id !== 'camera-input' && event.target.id !== 'gallery-input')) return;
         var file = event.target.files && event.target.files[0];
         if (!file) return;
         compress(file, 900, 0.7).then(function (dataUrl) {

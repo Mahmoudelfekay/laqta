@@ -367,3 +367,65 @@ img { max-width: 100%; }
 @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; }
 }
+
+/* ---------- خطوات الصورة ---------- */
+
+.photo-actions { display: grid; gap: 10px; margin-top: 12px; }
+
+.photo-actions .btn { position: relative; overflow: hidden; }
+
+.file-cover {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 2;
+}
+
+.btn-small { padding: 8px 14px; font-size: 13px; border-radius: 11px; }
+
+/* ---------- المكان ---------- */
+
+.loc {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 13px 15px;
+}
+
+.loc-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    background: var(--brand-soft);
+    color: var(--brand);
+    display: grid;
+    place-items: center;
+    flex: none;
+}
+
+.loc-text { flex: 1; font-size: 14.5px; color: var(--muted); }
+
+.loc-text strong { color: var(--ink); font-weight: 600; }
+
+.switch {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    font-size: 14px;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.switch input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--brand);
+    flex: none;
+}
