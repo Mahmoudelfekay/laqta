@@ -66,6 +66,8 @@ body { font-family: var(--font); font-size: 14px; line-height: 24px; -webkit-tex
 /* صندوق الصورة */
 .photo-box { position: relative; display: grid; place-items: center; width: 100%; min-height: 220px; border: 1px dashed var(--hairline); border-radius: 16px; background: var(--raised); color: var(--ink-2); cursor: pointer; overflow: hidden; padding: 0; font: inherit; }
 .photo-box img { width: 100%; height: 240px; object-fit: cover; display: block; }
+.photo-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+.photo-box:has(.photo-input:focus-visible) { outline: 2px solid var(--teal); outline-offset: 2px; }
 .photo-empty { display: grid; justify-items: center; gap: 6px; padding: 24px 16px; text-align: center; }
 .photo-emoji { font-size: 30px; }
 .photo-strong { font-size: 16px; font-weight: 600; color: var(--ink); }

@@ -23,7 +23,6 @@
     ];
 
     var app = document.getElementById('app');
-    var photoInput = document.getElementById('photo-input');
     var draft = { photo: '', neighborhood: '', exact: false, lat: null, lng: null, note: '', error: '' };
     var store = loadStore();
     var storageBroken = false;
@@ -156,16 +155,17 @@
                 (draft.neighborhood === hood.name ? 'true' : 'false') + '">' + hood.name + '</button>';
         }).join('');
 
-        var photoBox = draft.photo
-            ? '<img src="' + draft.photo + '" alt="صورة الحاجة اللي هتنشرها"><span class="photo-hint">دوس تغيّر الصورة</span>'
-            : '<span class="photo-empty"><span class="photo-emoji" aria-hidden="true">📷</span>' +
-              '<span class="photo-strong">صوّر الحاجة</span>' +
-              '<span class="photo-hint">من الكاميرا أو من صور الموبايل</span></span>';
+        var photoBox = '<input type="file" id="photo-input" accept="image/*" class="photo-input" aria-label="صورة الحاجة">' +
+            (draft.photo
+                ? '<img src="' + draft.photo + '" alt="صورة الحاجة اللي هتنشرها"><span class="photo-hint">دوس تغيّر الصورة</span>'
+                : '<span class="photo-empty"><span class="photo-emoji" aria-hidden="true">📷</span>' +
+                  '<span class="photo-strong">صوّر الحاجة</span>' +
+                  '<span class="photo-hint">من الكاميرا أو من صور الموبايل</span></span>');
 
         return header('انشر حاجة', 'صورة ومكان، وخلاص',
             'صوّر الحاجة وهي واقفة في مكانها، وحدد الحي. مفيش اسم ولا حساب، ومحدش هيعرف مين نشرها.') +
             group(null, 'الصورة',
-                '<button type="button" class="photo-box" id="pick-photo">' + photoBox + '</button>' +
+                '<label class="photo-box" id="pick-photo">' + photoBox + '</label>' +
                 '<p class="caption">صورة واحدة واضحة بتكفي.</p>') +
             group(null, 'المكان',
                 '<div class="chips" role="group" aria-label="الحي">' + chips + '</div>' +
@@ -291,9 +291,6 @@
     }
 
     function bindPost() {
-        var pick = document.getElementById('pick-photo');
-        if (pick) pick.addEventListener('click', function () { photoInput.click(); });
-
         app.querySelectorAll('[data-hood]').forEach(function (chip) {
             chip.addEventListener('click', function () {
                 draft.neighborhood = chip.getAttribute('data-hood');
@@ -350,13 +347,13 @@
             });
             saveStore();
             draft = { photo: '', neighborhood: '', exact: false, lat: null, lng: null, note: '', error: '' };
-            photoInput.value = '';
             location.hash = '#/item/' + id;
         });
     }
 
-    photoInput.addEventListener('change', function () {
-        var file = photoInput.files && photoInput.files[0];
+    app.addEventListener('change', function (event) {
+        if (!event.target || event.target.id !== 'photo-input') return;
+        var file = event.target.files && event.target.files[0];
         if (!file) return;
         compress(file, 900, 0.7).then(function (dataUrl) {
             draft.photo = dataUrl;
