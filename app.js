@@ -407,9 +407,8 @@
                         ? 'موقعك الحالي: <strong>' + (draft.neighborhood || 'الرياض') + '</strong>'
                         : (draft.manual ? 'اختار الحي من القايمة' : 'مفيش موقع لسه'))) +
                 '</span>' +
-                (draft.located
-                    ? '<button type="button" class="btn btn-small" data-variant="ghost" id="locate">حدّث</button>'
-                    : '') +
+                '<button type="button" class="btn btn-small" data-variant="ghost" id="locate">' +
+                (draft.located ? 'حدّث' : 'استخدم موقعي') + '</button>' +
                 '</div>' +
                 (draft.located
                     ? '<label class="switch"><input type="checkbox" id="hide-exact"' + (draft.hideExact ? ' checked' : '') + '>' +
