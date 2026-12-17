@@ -19,6 +19,7 @@
     var mineList = null;
     var loadError = '';
     var actionError = '';
+    var actionNote = '';
     var busy = false;
     var asked = {};
 
@@ -28,7 +29,9 @@
         check: '<path d="M20 7L9.5 17.5 4 12"/>',
         trash: '<path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6.5 7l1 13h9l1-13"/>',
         box: '<path d="M4 9l8-4 8 4v6l-8 4-8-4z"/><path d="M4 9l8 4 8-4"/><path d="M12 13v6"/>',
-        map: '<path d="M9 4L4 6v14l5-2 6 2 5-2V4l-5 2-6-2z"/><path d="M9 4v14M15 6v14"/>'
+        map: '<path d="M9 4L4 6v14l5-2 6 2 5-2V4l-5 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+        flag: '<path d="M6 21V4h11l-2 4 2 4H6"/>',
+        share: '<circle cx="18" cy="6" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/>'
     };
 
     function icon(name, size) {
@@ -42,10 +45,11 @@
                 posts: Array.isArray(raw.posts) ? raw.posts : [],
                 taken: raw.taken || {},
                 mine: Array.isArray(raw.mine) ? raw.mine : [],
+                reports: Array.isArray(raw.reports) ? raw.reports : [],
                 device: typeof raw.device === 'string' ? raw.device : ''
             };
         } catch (error) {
-            return { posts: [], taken: {}, mine: [], device: '' };
+            return { posts: [], taken: {}, mine: [], reports: [], device: '' };
         }
     }
 
@@ -122,7 +126,9 @@
     }
 
     function refreshFeed() {
-        return api('/rest/v1/items?select=' + ROW_FIELDS + '&status=eq.available&order=created_at.desc&limit=60')
+        api('/rest/v1/rpc/expire_old', { method: 'POST', body: '{}' }).catch(function () {});
+        var since = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
+        return api('/rest/v1/items?select=' + ROW_FIELDS + '&status=eq.available&hidden=eq.false&created_at=gte.' + encodeURIComponent(since) + '&order=created_at.desc&limit=60')
             .then(function (rows) {
                 feed = (rows || []).map(function (row) { return mapRow(row); });
                 loadError = '';
@@ -311,6 +317,8 @@
                 '<div class="btn-row"><button type="button" class="btn btn-block" data-variant="secondary" id="locate">' + icon('pin', 18) + 'حدد مكانها بالظبط</button></div>' +
                 '<p class="caption">' + (draft.note || 'من غير تحديد دقيق، الإعلان بيظهر باسم الحي بس.') + '</p>') +
             group('النشر', null,
+                '<div class="note" style="margin-bottom:14px"><p class="note-title">قبل ما تنشر</p>' +
+                '<p>صوّر الحاجة من بره البيت. متحطش في الصورة أوراق فيها اسمك أو عنوانك، ولا صور فيها حد من أهلك.</p></div>' +
                 (draft.error ? '<p class="error" role="alert">' + draft.error + '</p>' : '') +
                 '<button type="button" class="btn btn-block" data-variant="primary" id="publish"' +
                 (busy ? ' disabled aria-busy="true"' : '') + '>' + (busy ? 'بننشر…' : 'انشر الحاجة') + '</button>' +
@@ -349,15 +357,23 @@
                 '<button type="button" class="btn btn-block" data-variant="ghost" data-remove="' + item.id + '">' + icon('trash', 18) + 'شيل الإعلان</button>' +
                 '</div><p class="caption">لما تعلّمها اتمنحت، بتقفل الإعلان ومش بتظهر تاني في القايمة.</p>');
         } else {
+            var reported = store.reports.indexOf(item.id) >= 0;
             actions = group(null, 'روح خدها',
                 '<p class="intro" style="margin-top:0">مفيش حجز ولا كلام مع حد. افتح المكان في الخرايط وروح، واللي يوصل الأول ياخدها.</p>' +
                 '<div class="btn-row"><a class="btn btn-block" data-variant="primary" href="' + mapsUrl(item) + '" target="_blank" rel="noreferrer">' + icon('map', 18) + 'افتح المكان في الخرايط</a></div>' +
-                '<p class="caption">الرابط بيفتح جوجل مابس على ' + (item.exact ? 'مكان الحاجة' : 'حي ' + item.neighborhood) + '.</p>');
+                '<p class="caption">الرابط بيفتح جوجل مابس على ' + (item.exact ? 'مكان الحاجة' : 'حي ' + item.neighborhood) + '.</p>' +
+                '<div class="btn-row"><button type="button" class="btn btn-block" data-variant="secondary" data-share="' + item.id + '">' + icon('share', 18) + 'شاركها مع حد</button>' +
+                '<button type="button" class="btn btn-block" data-variant="ghost" data-report="' + item.id + '"' + (reported ? ' disabled' : '') + '>' + icon('flag', 18) + (reported ? 'اتبلّغ عنه' : 'بلّغ عن الإعلان') + '</button></div>') +
+                group('خد بالك', null,
+                    '<div class="note"><p class="note-title">قبل ما تروح</p>' +
+                    '<p>روح في النهار وخد حد معاك، ومتخشش بيت حد. الحاجة سايبها صاحبها بره البيت.</p>' +
+                    '<p style="margin-top:6px">لو الإعلان باين إنه مش حقيقي أو فيه حاجة غلط، بلّغ عنه.</p></div>');
         }
 
         return header('حاجة في ' + item.neighborhood, metaText(item),
                 item.mine ? 'ده إعلانك إنت. لما حد ياخد الحاجة علّمها إنها اتمنحت.' : '') +
             (actionError ? '<p class="error" role="alert">' + actionError + '</p>' : '') +
+            (actionNote ? '<p class="note">' + actionNote + '</p>' : '') +
             group(null, null, photo) +
             group(null, 'المكان', facts) +
             actions;
@@ -483,6 +499,48 @@
         });
     }
 
+    function reportItem(id) {
+        if (store.reports.indexOf(id) >= 0) return;
+        actionError = '';
+        api('/rest/v1/reports', {
+            method: 'POST',
+            headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify([{ item_id: id, device_key: deviceKey() }])
+        }).then(function () {
+            store.reports.push(id);
+            saveStore();
+            actionNote = 'شكراً، البلاغ وصل. لو الإعلان اتبلّغ عنه كتير بيتشال من القايمة لوحده.';
+            render();
+        }).catch(function () {
+            store.reports.push(id);
+            saveStore();
+            actionNote = 'البلاغ اتسجل على الجهاز.';
+            render();
+        });
+    }
+
+    function shareItem(item) {
+        var url = location.origin + location.pathname + '#/item/' + encodeURIComponent(item.id);
+        var text = 'حاجة سايبها حد في ' + item.neighborhood + ' — ' + url;
+        actionError = '';
+        if (navigator.share) {
+            navigator.share({ title: 'لقطة', text: text }).catch(function () {});
+            return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(function () {
+                actionNote = 'الرابط اتنسخ. ابعته لأي حد.';
+                render();
+            }).catch(function () {
+                actionNote = url;
+                render();
+            });
+            return;
+        }
+        actionNote = url;
+        render();
+    }
+
     function bindCommon() {
         app.querySelectorAll('[data-given]').forEach(function (button) {
             button.addEventListener('click', function () {
@@ -492,6 +550,17 @@
         app.querySelectorAll('[data-remove]').forEach(function (button) {
             button.addEventListener('click', function () {
                 removeItem(button.getAttribute('data-remove'));
+            });
+        });
+        app.querySelectorAll('[data-report]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                reportItem(button.getAttribute('data-report'));
+            });
+        });
+        app.querySelectorAll('[data-share]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var item = findItem(button.getAttribute('data-share'));
+                if (item) shareItem(item);
             });
         });
     }
@@ -626,7 +695,7 @@
             draft.error = '';
             render();
         }).catch(function () {
-            draft.error = 'مقدرناش نقرا الصورة دي. جرّب صورة تانية.';
+            draft.error = 'مقدرناش نجهّز الصورة دي. جرّب صورة تانية من الكاميرا أو من الصور.';
             render();
         });
     });
@@ -643,12 +712,12 @@
                     canvas.width = Math.max(1, Math.round(image.width * scale));
                     canvas.height = Math.max(1, Math.round(image.height * scale));
                     var context = canvas.getContext('2d');
-                    if (!context) { resolve(original); return; }
+                    if (!context) { reject(new Error('no canvas')); return; }
                     context.drawImage(image, 0, 0, canvas.width, canvas.height);
                     try { resolve(canvas.toDataURL('image/jpeg', quality)); }
-                    catch (error) { resolve(original); }
+                    catch (error) { reject(new Error('encode failed')); }
                 };
-                image.onerror = function () { resolve(original); };
+                image.onerror = function () { reject(new Error('decode failed')); };
                 image.src = original;
             };
             reader.onerror = function () { reject(new Error('read failed')); };
