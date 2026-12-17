@@ -704,8 +704,16 @@
         var exact = !draft.hideExact && typeof draft.lat === 'number' && typeof draft.lng === 'number';
         var lat = typeof draft.lat === 'number' ? (exact ? draft.lat : Math.round(draft.lat * 100) / 100) : null;
         var lng = typeof draft.lng === 'number' ? (exact ? draft.lng : Math.round(draft.lng * 100) / 100) : null;
+        var photoBytes = 0;
         fetch(draft.photo).then(function (response) {
             return response.blob();
+        }).then(function (blob) {
+            photoBytes = blob.size;
+            return api('/rest/v1/rpc/make_room', { method: 'POST', body: JSON.stringify({ needed: blob.size }) })
+                .then(function (room) {
+                    if (room !== true) throw new Error('no_space');
+                    return blob;
+                });
         }).then(function (blob) {
             return fetch(API + '/storage/v1/object/photos/' + path, {
                 method: 'POST',
@@ -729,6 +737,7 @@
                     lat: lat,
                     lng: lng,
                     exact_location: exact,
+                    photo_bytes: photoBytes,
                     device_key: key
                 }])
             });
@@ -745,9 +754,11 @@
                 note: '', error: '', locating: false, located: draft.located, hideExact: draft.hideExact, manual: draft.manual, locNote: '' };
             location.hash = '#/item/' + row.id;
             render();
-        }).catch(function () {
+        }).catch(function (error) {
             busy = false;
-            draft.error = 'النشر ماقدرش يكمل. اتأكد من النت وجرّب تاني.';
+            draft.error = (error && error.message === 'no_space')
+                ? 'مساحة السيرفر امتلت ومقدرناش نفضي مكان دلوقتي. جرّب تاني بعد شوية.'
+                : 'النشر ماقدرش يكمل. اتأكد من النت وجرّب تاني.';
             render();
         });
     }
