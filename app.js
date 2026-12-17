@@ -2,6 +2,9 @@
 (function () {
     'use strict';
 
+    var CFG = window.HATHA_CONFIG || {};
+    var REMOTE = !!(CFG.url && CFG.anonKey);
+    var API = String(CFG.url || '').replace(/\/+$/, '');
     var STORE_KEY = 'hatha.v1';
 
     var NEIGHBORHOODS = [
@@ -27,12 +30,25 @@
     var store = loadStore();
     var storageBroken = false;
 
+    var cache = {};
+    var feed = null;
+    var mineList = null;
+    var loadError = '';
+    var actionError = '';
+    var busy = false;
+    var asked = {};
+
     function loadStore() {
         try {
             var raw = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-            return { posts: Array.isArray(raw.posts) ? raw.posts : [], taken: raw.taken || {} };
+            return {
+                posts: Array.isArray(raw.posts) ? raw.posts : [],
+                taken: raw.taken || {},
+                mine: Array.isArray(raw.mine) ? raw.mine : [],
+                device: typeof raw.device === 'string' ? raw.device : ''
+            };
         } catch (error) {
-            return { posts: [], taken: {} };
+            return { posts: [], taken: {}, mine: [], device: '' };
         }
     }
 
@@ -45,7 +61,109 @@
         }
     }
 
-    function items() {
+    function deviceKey() {
+        if (!store.device) {
+            store.device = 'd-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+            saveStore();
+        }
+        return store.device;
+    }
+
+    /* ---------- السيرفر ---------- */
+
+    function api(path, options) {
+        var settings = options || {};
+        var headers = { apikey: CFG.anonKey, Authorization: 'Bearer ' + CFG.anonKey };
+        var extra = settings.headers || {};
+        Object.keys(extra).forEach(function (name) { headers[name] = extra[name]; });
+        if (settings.body) headers['Content-Type'] = 'application/json';
+        return fetch(API + path, {
+            method: settings.method || 'GET',
+            headers: headers,
+            body: settings.body
+        }).then(function (response) {
+            if (!response.ok) {
+                return response.text().then(function (text) {
+                    throw new Error(response.status + ' ' + text.slice(0, 200));
+                });
+            }
+            if (response.status === 204) return null;
+            return response.text().then(function (text) { return text ? JSON.parse(text) : null; });
+        });
+    }
+
+    var ROW_FIELDS = 'id,photo_path,neighborhood,lat,lng,exact_location,status,created_at';
+
+    function ageText(iso) {
+        var time = Date.parse(iso);
+        if (!time) return 'الآن';
+        var mins = Math.max(0, Math.round((Date.now() - time) / 60000));
+        if (mins < 2) return 'الآن';
+        if (mins < 60) return 'قبل ' + mins + ' دقيقة';
+        var hours = Math.round(mins / 60);
+        if (hours < 24) return 'قبل ' + hours + ' ساعة';
+        var days = Math.round(hours / 24);
+        if (days === 1) return 'امبارح';
+        return 'قبل ' + days + ' يوم';
+    }
+
+    function mapRow(row, forceMine) {
+        var item = {
+            id: row.id,
+            neighborhood: row.neighborhood,
+            distanceKm: null,
+            age: ageText(row.created_at),
+            status: row.status === 'gone' ? 'given' : 'available',
+            photo: row.photo_path,
+            mine: forceMine === true || store.mine.indexOf(row.id) >= 0,
+            exact: !!row.exact_location,
+            lat: row.lat,
+            lng: row.lng
+        };
+        cache[row.id] = item;
+        return item;
+    }
+
+    function refreshFeed() {
+        return api('/rest/v1/items?select=' + ROW_FIELDS + '&status=eq.available&order=created_at.desc&limit=60')
+            .then(function (rows) {
+                feed = (rows || []).map(function (row) { return mapRow(row); });
+                loadError = '';
+            })
+            .catch(function () {
+                feed = feed || [];
+                loadError = 'مقدرناش نجيب الحاجات دلوقتي. اتأكد من النت وجرّب تاني.';
+            });
+    }
+
+    function refreshMine() {
+        if (!store.mine.length) {
+            mineList = [];
+            return Promise.resolve();
+        }
+        var ids = store.mine.slice(-40).map(function (id) { return '"' + id + '"'; }).join(',');
+        return api('/rest/v1/items?select=' + ROW_FIELDS + '&id=in.(' + encodeURIComponent(ids) + ')&order=created_at.desc')
+            .then(function (rows) {
+                mineList = (rows || []).map(function (row) { return mapRow(row, true); });
+                loadError = '';
+            })
+            .catch(function () {
+                mineList = mineList || [];
+                loadError = 'مقدرناش نجيب إعلاناتك دلوقتي.';
+            });
+    }
+
+    function fetchItem(id) {
+        return api('/rest/v1/items?select=' + ROW_FIELDS + '&id=eq.' + encodeURIComponent(id))
+            .then(function (rows) {
+                if (rows && rows[0]) mapRow(rows[0]);
+            })
+            .catch(function () { loadError = 'مقدرناش نجيب الإعلان ده.'; });
+    }
+
+    /* ---------- البيانات ---------- */
+
+    function localItems() {
         return store.posts.concat(SEEDS).map(function (item) {
             return {
                 id: item.id,
@@ -60,6 +178,23 @@
                 lng: item.lng
             };
         });
+    }
+
+    function allItems() {
+        return REMOTE ? (feed || []) : localItems();
+    }
+
+    function items() {
+        return allItems();
+    }
+
+    function findItem(id) {
+        if (cache[id]) return cache[id];
+        var all = allItems();
+        for (var index = 0; index < all.length; index += 1) {
+            if (all[index].id === id) return all[index];
+        }
+        return null;
     }
 
     function statusLabel(status) {
@@ -94,14 +229,6 @@
         return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(item.neighborhood + '، الرياض');
     }
 
-    function findItem(id) {
-        var all = items();
-        for (var index = 0; index < all.length; index += 1) {
-            if (all[index].id === id) return all[index];
-        }
-        return null;
-    }
-
     function header(title, fact, intro) {
         return '<header class="head">' +
             '<h1 class="title">' + title + '</h1>' +
@@ -116,6 +243,11 @@
             (heading ? '<h2 class="group-head">' + heading + '</h2>' : '') +
             body +
             '</section>';
+    }
+
+    function loadingView() {
+        return header('لحظة…', '', 'بنجيب الحاجات اللي حواليك.') +
+            (loadError ? '<p class="error" role="alert">' + loadError + '</p>' : '');
     }
 
     function card(item) {
@@ -133,20 +265,25 @@
     }
 
     function viewFeed() {
-        var all = items();
+        var real = allItems();
+        var all = real.length ? real : (REMOTE ? SEEDS : real);
         var open = all.filter(function (item) { return item.status === 'available'; }).length;
+        var empty = REMOTE && !real.length;
         return header(
             'القريب منك',
             itemsLabel(open) + ' متاحة في الرياض',
             'صور ومكان، وخلاص. مفيش أسماء ولا حسابات. شوف حاجة قريبة منك وروح خدها، اللي يوصل الأول ياخدها.'
         ) +
+            (loadError ? '<p class="error" role="alert">' + loadError + '</p>' : '') +
             group(photosLabel(all.length), 'الأقرب ليك',
                 '<div class="feed">' + all.map(card).join('') + '</div>') +
             group('انشر إنت كمان', null,
                 '<p class="intro" style="margin-top:0">عندك حاجة مستغني عنها؟ صوّرها وهي واقفة في مكانها، وحدد الحي.</p>' +
                 '<div class="btn-row" style="margin-top:14px"><a class="btn" data-variant="secondary" href="#/post">انشر حاجة</a></div>') +
-            '<section class="group"><div class="note"><p class="note-title">دي نسخة تجريبية</p>' +
-            '<p>الصور الستة دي أمثلة توضيحية، مش إعلانات حقيقية. المسافات محسوبة من العليا في الرياض كموقع تجريبي.</p></div></section>';
+            (empty
+                ? '<section class="group"><div class="note"><p class="note-title">مفيش حاجات حقيقية لسه</p>' +
+                  '<p>الصور اللي فوق أمثلة توضيحية. أول ما حد ينشر حاجة، بتظهر هنا للناس كلها.</p></div></section>'
+                : '');
     }
 
     function viewPost() {
@@ -173,7 +310,8 @@
                 '<p class="caption">' + (draft.note || 'من غير تحديد دقيق، الإعلان بيظهر باسم الحي بس.') + '</p>') +
             group('النشر', null,
                 (draft.error ? '<p class="error" role="alert">' + draft.error + '</p>' : '') +
-                '<div class="btn-row"><button type="button" class="btn" data-variant="primary" id="publish">انشر الحاجة</button></div>' +
+                '<div class="btn-row"><button type="button" class="btn" data-variant="primary" id="publish"' +
+                (busy ? ' disabled aria-busy="true"' : '') + '>' + (busy ? 'بننشر…' : 'انشر الحاجة') + '</button></div>' +
                 '<p class="caption">الإعلان بيظهر على طول، وأي حد يقدر يشوفه.</p>');
     }
 
@@ -216,13 +354,14 @@
 
         return header('حاجة في ' + item.neighborhood, distanceText(item) + ' · ' + item.age,
                 item.mine ? 'ده إعلانك إنت. لما حد ياخد الحاجة علّمها إنها اتمنحت.' : '') +
+            (actionError ? '<p class="error" role="alert">' + actionError + '</p>' : '') +
             group(null, 'الصورة', photo) +
             group(null, 'المكان', facts) +
             actions;
     }
 
     function viewMine() {
-        var mine = items().filter(function (item) { return item.mine; });
+        var mine = REMOTE ? (mineList || []) : allItems().filter(function (item) { return item.mine; });
         var open = mine.filter(function (item) { return item.status === 'available'; }).length;
         var body;
         if (!mine.length) {
@@ -241,8 +380,11 @@
         }
         return header('إعلاناتي',
                 mine.length ? photosLabel(mine.length) + ' · ' + itemsLabel(open) + ' لسه متاحة' : 'لسه منشرتش حاجة',
-                'اللي نشرته من الجهاز ده. مفيش حساب، فالقايمة دي محفوظة هنا بس.' +
+                (REMOTE
+                    ? 'الإعلانات اللي نشرتها من الجهاز ده. مفيش حساب، فالقايمة دي محفوظة في المتصفح ده بس.'
+                    : 'اللي نشرته من الجهاز ده. مفيش حساب، فالقايمة دي محفوظة هنا بس.') +
                 (storageBroken ? ' المتصفح رفض يحفظ آخر إعلان، فممكن يضيع لو قفلت الصفحة.' : '')) +
+            (loadError ? '<p class="error" role="alert">' + loadError + '</p>' : '') +
             group(mine.length ? photosLabel(mine.length) : 'من غير صور', 'اللي نزلته', body);
     }
 
@@ -258,35 +400,165 @@
         });
 
         if (hash.indexOf('/item/') === 0) {
-            app.innerHTML = viewItem(decodeURIComponent(hash.slice('/item/'.length)));
+            var id = decodeURIComponent(hash.slice('/item/'.length));
+            if (REMOTE && !findItem(id) && !asked[id]) {
+                asked[id] = true;
+                app.innerHTML = loadingView();
+                fetchItem(id).then(render);
+                return;
+            }
+            app.innerHTML = viewItem(id);
         } else if (hash === '/post') {
             app.innerHTML = viewPost();
             bindPost();
         } else if (hash === '/mine') {
+            if (REMOTE && mineList === null) {
+                app.innerHTML = loadingView();
+                refreshMine().then(render);
+                return;
+            }
             app.innerHTML = viewMine();
         } else {
+            if (REMOTE && feed === null) {
+                app.innerHTML = loadingView();
+                refreshFeed().then(render);
+                return;
+            }
             app.innerHTML = viewFeed();
         }
         bindCommon();
         window.scrollTo(0, 0);
     }
 
+    function markGone(id) {
+        actionError = '';
+        if (!REMOTE) {
+            store.taken[id] = true;
+            saveStore();
+            render();
+            return;
+        }
+        api('/rest/v1/items?id=eq.' + encodeURIComponent(id), {
+            method: 'PATCH',
+            headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify({ status: 'gone' })
+        }).then(function () {
+            if (cache[id]) cache[id].status = 'given';
+            feed = null;
+            mineList = null;
+            render();
+        }).catch(function () {
+            actionError = 'مقدرناش نعلّمها اتمنحت. جرّب تاني.';
+            render();
+        });
+    }
+
+    function removeItem(id) {
+        actionError = '';
+        var drop = function () {
+            store.mine = store.mine.filter(function (value) { return value !== id; });
+            store.posts = store.posts.filter(function (post) { return post.id !== id; });
+            saveStore();
+            delete cache[id];
+            feed = null;
+            mineList = null;
+            if (location.hash.indexOf('/item/') === 0) location.hash = '#/mine';
+            else render();
+        };
+        if (!REMOTE) { drop(); return; }
+        api('/rest/v1/items?id=eq.' + encodeURIComponent(id), {
+            method: 'PATCH',
+            headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify({ status: 'gone' })
+        }).then(drop).catch(function () {
+            actionError = 'مقدرناش نشيل الإعلان. جرّب تاني.';
+            render();
+        });
+    }
+
     function bindCommon() {
         app.querySelectorAll('[data-given]').forEach(function (button) {
             button.addEventListener('click', function () {
-                store.taken[button.getAttribute('data-given')] = true;
-                saveStore();
-                render();
+                markGone(button.getAttribute('data-given'));
             });
         });
         app.querySelectorAll('[data-remove]').forEach(function (button) {
             button.addEventListener('click', function () {
-                var id = button.getAttribute('data-remove');
-                store.posts = store.posts.filter(function (post) { return post.id !== id; });
-                saveStore();
-                if (location.hash.indexOf('/item/') === 0) location.hash = '#/mine';
-                else render();
+                removeItem(button.getAttribute('data-remove'));
             });
+        });
+    }
+
+    function publishLocal() {
+        var id = 'p-' + Date.now().toString(36);
+        store.posts.unshift({
+            id: id,
+            neighborhood: draft.neighborhood,
+            distanceKm: null,
+            age: 'الآن',
+            status: 'available',
+            photo: draft.photo,
+            mine: true,
+            exact: draft.exact && typeof draft.lat === 'number',
+            lat: draft.lat,
+            lng: draft.lng
+        });
+        saveStore();
+        draft = { photo: '', neighborhood: '', exact: false, lat: null, lng: null, note: '', error: '' };
+        location.hash = '#/item/' + id;
+    }
+
+    function publishRemote() {
+        busy = true;
+        draft.error = '';
+        render();
+        var key = deviceKey();
+        var path = key + '/' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7) + '.jpg';
+        var exact = draft.exact && typeof draft.lat === 'number' && typeof draft.lng === 'number';
+        fetch(draft.photo).then(function (response) {
+            return response.blob();
+        }).then(function (blob) {
+            return fetch(API + '/storage/v1/object/photos/' + path, {
+                method: 'POST',
+                headers: {
+                    apikey: CFG.anonKey,
+                    Authorization: 'Bearer ' + CFG.anonKey,
+                    'Content-Type': 'image/jpeg'
+                },
+                body: blob
+            }).then(function (response) {
+                if (!response.ok) throw new Error('upload ' + response.status);
+                return API + '/storage/v1/object/public/photos/' + path;
+            });
+        }).then(function (publicUrl) {
+            return api('/rest/v1/items', {
+                method: 'POST',
+                headers: { Prefer: 'return=representation' },
+                body: JSON.stringify([{
+                    photo_path: publicUrl,
+                    neighborhood: draft.neighborhood,
+                    lat: exact ? draft.lat : null,
+                    lng: exact ? draft.lng : null,
+                    exact_location: exact,
+                    device_key: key
+                }])
+            });
+        }).then(function (rows) {
+            var row = rows && rows[0];
+            if (!row) throw new Error('no row');
+            store.mine.push(row.id);
+            saveStore();
+            mapRow(row, true);
+            feed = null;
+            mineList = null;
+            busy = false;
+            draft = { photo: '', neighborhood: '', exact: false, lat: null, lng: null, note: '', error: '' };
+            location.hash = '#/item/' + row.id;
+            render();
+        }).catch(function () {
+            busy = false;
+            draft.error = 'النشر ماقدرش يكمل. اتأكد من النت وجرّب تاني.';
+            render();
         });
     }
 
@@ -322,6 +594,7 @@
 
         var publish = document.getElementById('publish');
         if (publish) publish.addEventListener('click', function () {
+            if (busy) return;
             if (!draft.photo) {
                 draft.error = 'الصورة هي الإعلان. صوّر الحاجة الأول.';
                 render();
@@ -332,22 +605,8 @@
                 render();
                 return;
             }
-            var id = 'p-' + Date.now().toString(36);
-            store.posts.unshift({
-                id: id,
-                neighborhood: draft.neighborhood,
-                distanceKm: null,
-                age: 'الآن',
-                status: 'available',
-                photo: draft.photo,
-                mine: true,
-                exact: draft.exact && typeof draft.lat === 'number',
-                lat: draft.lat,
-                lng: draft.lng
-            });
-            saveStore();
-            draft = { photo: '', neighborhood: '', exact: false, lat: null, lng: null, note: '', error: '' };
-            location.hash = '#/item/' + id;
+            if (REMOTE) publishRemote();
+            else publishLocal();
         });
     }
 
@@ -388,6 +647,13 @@
             reader.onerror = function () { reject(new Error('read failed')); };
             reader.readAsDataURL(file);
         });
+    }
+
+    var closing = document.getElementById('closing');
+    if (closing) {
+        closing.textContent = REMOTE
+            ? 'مفيش تسجيل ولا أسماء. اللي بتنشره بيظهر لكل الناس، واللي يوصل الأول ياخد الحاجة.'
+            : 'نسخة أولى شغالة على المتصفح: مفيش تسجيل ولا أسماء، وكل حاجة بتنشرها بتتحفظ على الجهاز ده.';
     }
 
     window.addEventListener('hashchange', render);
