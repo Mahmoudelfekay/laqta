@@ -372,15 +372,16 @@
                 (draft.neighborhood === hood ? 'true' : 'false') + '">' + hood + '</button>';
         }).join('');
 
-        var photoBox = '<div class="photo-box">' +
+        var photoBox = '<label class="photo-box" for="camera-input" role="button" aria-label="صوّر الحاجة بالكاميرا">' +
             (draft.photo
-                ? '<img src="' + draft.photo + '" alt="صورة الحاجة اللي هتنشرها">'
+                ? '<img src="' + draft.photo + '" alt="صورة الحاجة اللي هتنشرها">' +
+                  '<span class="photo-chip">دوس تصوّر صورة تانية</span>'
                 : '<span class="photo-empty">' +
                   '<span class="photo-icon">' + icon('camera', 24) + '</span>' +
                   '<span class="photo-strong">صوّر الحاجة</span>' +
-                  '<span class="photo-hint">من الكاميرا على طول، أو من صور الموبايل</span>' +
+                  '<span class="photo-hint">دوس هنا وهتفتح الكاميرا على طول</span>' +
                   '</span>') +
-            '</div>' +
+            '</label>' +
             '<div class="photo-actions">' +
             '<label class="btn btn-block" data-variant="primary">' +
             '<input type="file" id="camera-input" accept="image/*" capture="environment" class="file-cover" aria-label="صوّر الحاجة بالكاميرا">' +
@@ -436,7 +437,7 @@
         }
 
         var photo = item.photo
-            ? '<figure class="figure"><img src="' + item.photo + '" alt="حاجة سايبها حد في ' + item.neighborhood + '"></figure>'
+            ? '<figure class="figure"><a href="' + item.photo + '" target="_blank" rel="noreferrer" aria-label="افتح الصورة بحجمها"><img src="' + item.photo + '" alt="حاجة سايبها حد في ' + item.neighborhood + '"></a></figure>'
             : '<figure class="figure"><div class="figure-empty">' + icon('box', 44) + '</div></figure>';
 
         var facts = '<dl class="facts">' +
